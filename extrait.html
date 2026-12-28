@@ -1,0 +1,64 @@
+<!doctype html>
+<!--
+  Bande-annonce YouTube, affichée dans un cadre par l'app de la télé. La coquille de la télé est un
+  fichier local : YouTube y refuse la lecture (erreur 153, page sans adresse web). Cette page, elle,
+  est servie par GitHub Pages. L'identifiant de la vidéo est après le # ; le changer change de vidéo.
+-->
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <title>Bande-annonce</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
+      iframe { display: block; width: 100%; height: 100%; border: 0; }
+    </style>
+  </head>
+  <body>
+    <div id="video"></div>
+    <script>
+      (function () {
+        var player = null;
+        var ready = false;
+        function wanted() {
+          var id = location.hash.slice(1);
+          return /^[\w-]{11}$/.test(id) ? id : '';
+        }
+        // Rien de confidentiel ici : l'étape atteinte, pour l'app qui affiche ce cadre.
+        function tell(stage, code) {
+          parent.postMessage({ type: 'seance-extrait', id: wanted(), stage: stage, code: code || 0 }, '*');
+        }
+        window.onYouTubeIframeAPIReady = function () {
+          tell('youtube');
+          player = new YT.Player('video', {
+            videoId: wanted(),
+            playerVars: { autoplay: 1, rel: 0, playsinline: 1, disablekb: 1, fs: 0, hl: 'fr' },
+            events: {
+              onReady: function () {
+                ready = true;
+                tell('ready');
+                if (player.getVideoData && player.getVideoData().video_id !== wanted()) player.loadVideoById(wanted());
+                else player.playVideo();
+              },
+              onStateChange: function (e) {
+                // Changement de vidéo : la précédente peut encore envoyer un état.
+                if (player.getVideoData && player.getVideoData().video_id !== wanted()) return;
+                if (e.data === 1) tell('playing');
+                if (e.data === 0) tell('ended');
+              },
+              onError: function (e) { tell('error', e.data); },
+            },
+          });
+        };
+        window.addEventListener('hashchange', function () {
+          if (ready && wanted()) player.loadVideoById(wanted());
+        });
+        tell('page');
+        var script = document.createElement('script');
+        script.src = 'https://www.youtube.com/iframe_api';
+        script.onerror = function () { tell('unreachable'); };
+        document.head.appendChild(script);
+      })();
+    </script>
+  </body>
+</html>
